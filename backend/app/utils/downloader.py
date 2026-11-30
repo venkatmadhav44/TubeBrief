@@ -13,8 +13,19 @@ from app.schemas.video import FormatOption, FormatsResponse
 from app.utils.youtube import _extract_video_id
 
 
+def get_ffmpeg_path() -> str | None:
+    sys_ffmpeg = shutil.which("ffmpeg")
+    if sys_ffmpeg:
+        return sys_ffmpeg
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
 def is_ffmpeg_available() -> bool:
-    return shutil.which("ffmpeg") is not None
+    return get_ffmpeg_path() is not None
 
 
 def _sanitize_filename(name: str) -> str:
@@ -118,7 +129,8 @@ def download_media(url: str, format_choice: str = "720p") -> tuple[Path, str, st
     Returns (file_path, friendly_download_name, mime_type).
     """
     _cleanup_old_downloads()
-    ffmpeg_ok = is_ffmpeg_available()
+    ffmpeg_path = get_ffmpeg_path()
+    ffmpeg_ok = ffmpeg_path is not None
     job_id = uuid.uuid4().hex[:8]
     out_tmpl = str(DOWNLOAD_DIR / f"{job_id}_%(id)s.%(ext)s")
 
@@ -129,6 +141,8 @@ def download_media(url: str, format_choice: str = "720p") -> tuple[Path, str, st
         "noplaylist": True,
         "outtmpl": out_tmpl,
     }
+    if ffmpeg_path:
+        ydl_opts["ffmpeg_location"] = ffmpeg_path
 
     if format_choice == "mp3":
         if ffmpeg_ok:
